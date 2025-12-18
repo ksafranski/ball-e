@@ -10,7 +10,9 @@ import {
   keys,
   respawnFadeAlpha,
   respawnsRemaining,
-  respawnIcons
+  respawnIcons,
+  enemies,
+  explosions
 } from './state';
 import {
   blockSize,
@@ -21,6 +23,7 @@ import {
   farBackgroundParallaxSpeed,
   starfieldParallaxSpeed
 } from './constants';
+import type { Enemy, Explosion } from './types';
 
 // Helper functions for color manipulation
 export function lightenColor(color: string, amount: number): string {
@@ -376,7 +379,16 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): 
       const blockX = Math.round(block.x);
       const blockY = Math.round(block.y);
       
-      ctx.fillStyle = blockBaseColor;
+      // Base fill with depth gradient
+      const blockGradient = ctx.createLinearGradient(
+        blockX, blockY,
+        blockX + blockSize, blockY + blockSize
+      );
+      blockGradient.addColorStop(0, lightenColor(blockBaseColor, 0.08)); // Lighter top-left
+      blockGradient.addColorStop(0.5, blockBaseColor); // Base color in center
+      blockGradient.addColorStop(1, darkenColor(blockBaseColor, 0.08)); // Darker bottom-right
+      
+      ctx.fillStyle = blockGradient;
       ctx.fillRect(blockX, blockY, blockSize, blockSize);
       
       ctx.fillStyle = lightenColor(blockBaseColor, 0.15);
@@ -487,6 +499,30 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): 
   }
   
   ctx.restore();
+  
+  // Draw enemies
+  if (gameState === 'playing' || gameState === 'respawning') {
+    for (const enemy of enemies) {
+      const screenX = enemy.x - camera.x;
+      
+      // Only draw if on screen or just off-screen (for enemies flying in)
+      if (screenX >= -100 && screenX <= canvas.width + 100 && 
+          enemy.y >= -100 && enemy.y <= canvas.height + 100) {
+        drawEnemy(ctx, canvas, enemy);
+      }
+    }
+  }
+  
+  // Draw explosions (always render, even during game over/falling)
+  for (const explosion of explosions) {
+    const screenX = explosion.x - camera.x;
+    
+    // Only draw if on screen
+    if (screenX >= -100 && screenX <= canvas.width + 100 && 
+        explosion.y >= -100 && explosion.y <= canvas.height + 100) {
+      drawExplosion(ctx, canvas, explosion);
+    }
+  }
   
   // Draw ball
   if (gameState === 'playing' || gameState === 'respawning') {
@@ -690,6 +726,204 @@ function drawSpaceBar(ctx: CanvasRenderingContext2D, x: number, y: number, width
   ctx.fillText('SPACE', x + width / 2, y + height / 2);
 }
 
+function drawEnemy(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, enemy: Enemy): void {
+  ctx.save();
+  ctx.translate(enemy.x - camera.x, enemy.y);
+  
+  // Enemy body - more pronounced 3D effect
+  const baseColor = '#808080';
+  
+  // Enhanced 3D gradient with stronger contrast
+  const enemyGradient = ctx.createRadialGradient(
+    -enemy.radius * 0.3,
+    -enemy.radius * 0.3,
+    enemy.radius * 0.1,
+    0,
+    0,
+    enemy.radius
+  );
+  
+  enemyGradient.addColorStop(0, '#A0A0A0'); // Brighter highlight
+  enemyGradient.addColorStop(0.3, '#909090');
+  enemyGradient.addColorStop(0.6, '#808080'); // Main color
+  enemyGradient.addColorStop(0.8, '#707070');
+  enemyGradient.addColorStop(1, '#606060'); // Darker at bottom-right
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+  ctx.fillStyle = enemyGradient;
+  ctx.fill();
+  
+  // Stronger back shadow for depth
+  const backShadeGradient = ctx.createRadialGradient(
+    enemy.radius * 0.4,
+    enemy.radius * 0.4,
+    0,
+    enemy.radius * 0.4,
+    enemy.radius * 0.4,
+    enemy.radius * 0.85
+  );
+  backShadeGradient.addColorStop(0, 'rgba(0, 0, 0, 0.25)');
+  backShadeGradient.addColorStop(0.6, 'rgba(0, 0, 0, 0.1)');
+  backShadeGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+  ctx.fillStyle = backShadeGradient;
+  ctx.fill();
+  
+  // Enhanced highlight for more 3D effect
+  const highlightGradient = ctx.createRadialGradient(
+    -enemy.radius * 0.35,
+    -enemy.radius * 0.35,
+    0,
+    -enemy.radius * 0.35,
+    -enemy.radius * 0.35,
+    enemy.radius * 0.6
+  );
+  highlightGradient.addColorStop(0, 'rgba(255, 255, 255, 0.25)');
+  highlightGradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.1)');
+  highlightGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, enemy.radius * 0.75, 0, Math.PI * 2);
+  ctx.fillStyle = highlightGradient;
+  ctx.fill();
+  
+  // Rim gradient for edge definition
+  const rimGradient = ctx.createLinearGradient(-enemy.radius, 0, enemy.radius, 0);
+  rimGradient.addColorStop(0, 'rgba(0, 0, 0, 0.2)');
+  rimGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  rimGradient.addColorStop(1, 'rgba(255, 255, 255, 0.15)');
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+  ctx.fillStyle = rimGradient;
+  ctx.fill();
+  
+  // Outer stroke
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  // Center circle - changes color based on state
+  const centerCircleRadius = enemy.radius * 0.4;
+  let isCenterRed = false;
+  
+  if (enemy.state === 'alert') {
+    // Blink red when alert
+    const isBlinking = Math.floor(enemy.blinkTimer) % 2 === 0;
+    isCenterRed = isBlinking;
+  } else if (enemy.state === 'attacking') {
+    // Solid red when attacking
+    isCenterRed = true;
+  }
+  
+  // Draw center circle
+  const centerGradient = ctx.createRadialGradient(
+    0, 0, 0,
+    0, 0, centerCircleRadius
+  );
+  
+  if (isCenterRed) {
+    // Red gradient
+    centerGradient.addColorStop(0, '#FF6666');
+    centerGradient.addColorStop(0.5, '#FF3333');
+    centerGradient.addColorStop(1, '#CC0000');
+  } else {
+    // Dark grey gradient
+    centerGradient.addColorStop(0, '#505050');
+    centerGradient.addColorStop(0.5, '#404040');
+    centerGradient.addColorStop(1, '#303030');
+  }
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, centerCircleRadius, 0, Math.PI * 2);
+  ctx.fillStyle = centerGradient;
+  ctx.fill();
+  
+  // Center circle stroke
+  ctx.strokeStyle = isCenterRed ? 'rgba(255, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, centerCircleRadius, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  // Three antennas that slowly spin (always grey, no color changes)
+  // Character's antenna: length = ball.radius * 0.5, ball radius = 20, so antenna length = 10
+  // Enemy antennas should be slightly larger, so we'll use enemy.radius * 0.6 (enemy radius = 12, so ~7.2)
+  // But to make them "slightly larger than character", let's use a multiplier based on character's antenna
+  const characterAntennaLength = 20 * 0.5; // Character's antenna length
+  const antennaLength = characterAntennaLength * 1.2; // 20% larger than character's
+  const antennaBallRadius = enemy.radius * 0.18; // Slightly larger than character's antenna ball
+  
+  // Draw three antennas evenly spaced around the enemy, rotated by antennaRotation
+  for (let i = 0; i < 3; i++) {
+    const angle = (Math.PI * 2 * i) / 3 + enemy.antennaRotation;
+    const antennaTopX = Math.cos(angle) * enemy.radius;
+    const antennaTopY = Math.sin(angle) * enemy.radius;
+    const antennaEndX = Math.cos(angle) * (enemy.radius + antennaLength);
+    const antennaEndY = Math.sin(angle) * (enemy.radius + antennaLength);
+    
+    // Antenna line (always grey)
+    ctx.strokeStyle = '#A0A0A0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(antennaTopX, antennaTopY);
+    ctx.lineTo(antennaEndX, antennaEndY);
+    ctx.stroke();
+    
+    // Antenna ball at the end (always grey)
+    const antennaBallGradient = ctx.createRadialGradient(
+      antennaEndX, antennaEndY, 0,
+      antennaEndX, antennaEndY, antennaBallRadius
+    );
+    antennaBallGradient.addColorStop(0, '#E0E0E0');
+    antennaBallGradient.addColorStop(0.5, '#B0B0B0');
+    antennaBallGradient.addColorStop(1, '#808080');
+    
+    ctx.beginPath();
+    ctx.arc(antennaEndX, antennaEndY, antennaBallRadius, 0, Math.PI * 2);
+    ctx.fillStyle = antennaBallGradient;
+    ctx.fill();
+    
+    ctx.strokeStyle = '#707070';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+  
+  ctx.restore();
+}
+
+function drawExplosion(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, explosion: Explosion): void {
+  ctx.save();
+  ctx.translate(explosion.x - camera.x, explosion.y);
+  
+  // Draw particles only (no gradient background)
+  for (const particle of explosion.particles) {
+    const particleLife = particle.life / particle.maxLife;
+    const particleAlpha = Math.max(0, particleLife);
+    
+    ctx.globalAlpha = particleAlpha;
+    
+    // Use particle color - white or orange
+    if (particle.color === 'white') {
+      ctx.fillStyle = `rgba(255, 255, 255, ${particleAlpha})`;
+    } else {
+      ctx.fillStyle = `rgba(255, ${150 + Math.random() * 105}, 0, ${particleAlpha})`;
+    }
+    
+    ctx.beginPath();
+    ctx.arc(particle.x, particle.y, particle.size * particleLife, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  ctx.globalAlpha = 1.0;
+  ctx.restore();
+}
+
 function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
   ctx.save();
   ctx.translate(ball.x - camera.x, ball.y);
@@ -703,19 +937,21 @@ function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): voi
   
   ctx.save();
   
+  // Enhanced 3D gradient - lighter colors, highlight moved up and to the right
   const ballGradient = ctx.createRadialGradient(
-    -ball.radius * 0.3, 
-    -ball.radius * 0.3, 
-    ball.radius * 0.2,
+    ball.radius * 0.2,  // Moved to the right (was -0.4)
+    -ball.radius * 0.5, // Moved up (was -0.4)
+    ball.radius * 0.1,
     0, 
     0, 
     ball.radius
   );
   
-  ballGradient.addColorStop(0, '#FFFFFF');
-  ballGradient.addColorStop(0.3, '#F5F5F5');
-  ballGradient.addColorStop(0.6, '#E8E8E8');
-  ballGradient.addColorStop(1, '#D0D0D0');
+  ballGradient.addColorStop(0, '#FFFFFF'); // Bright highlight
+  ballGradient.addColorStop(0.3, '#F5F5F5'); // Lighter - extended further
+  ballGradient.addColorStop(0.5, '#E8E8E8'); // Lighter - extended further
+  ballGradient.addColorStop(0.8, '#D0D0D0'); // Lighter - extended further
+  ballGradient.addColorStop(1, '#B8B8B8'); // Lighter at bottom-left (was #A0A0A0)
   
   ctx.beginPath();
   ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
@@ -726,16 +962,17 @@ function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): voi
   
   ctx.save();
   
+  // Stronger back shadow for more depth
   const backShadeGradient = ctx.createRadialGradient(
-    ball.radius * 0.4, 
-    ball.radius * 0.4, 
+    ball.radius * 0.5, 
+    ball.radius * 0.5, 
     0,
-    ball.radius * 0.4, 
-    ball.radius * 0.4, 
-    ball.radius * 0.8
+    ball.radius * 0.5, 
+    ball.radius * 0.5, 
+    ball.radius * 0.9
   );
-  backShadeGradient.addColorStop(0, 'rgba(180, 180, 180, 0.4)');
-  backShadeGradient.addColorStop(0.5, 'rgba(200, 200, 200, 0.2)');
+  backShadeGradient.addColorStop(0, 'rgba(0, 0, 0, 0.3)'); // Darker shadow
+  backShadeGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0.15)');
   backShadeGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
   
   ctx.beginPath();
@@ -743,14 +980,26 @@ function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): voi
   ctx.fillStyle = backShadeGradient;
   ctx.fill();
   
+  // Enhanced rim gradient for edge definition
   const rimGradient = ctx.createLinearGradient(-ball.radius, 0, ball.radius, 0);
-  rimGradient.addColorStop(0, 'rgba(0, 0, 0, 0.15)');
+  rimGradient.addColorStop(0, 'rgba(0, 0, 0, 0.25)'); // Darker left edge
   rimGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
-  rimGradient.addColorStop(1, 'rgba(255, 255, 255, 0.1)');
+  rimGradient.addColorStop(1, 'rgba(255, 255, 255, 0.2)'); // Brighter right edge
   
   ctx.beginPath();
   ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
   ctx.fillStyle = rimGradient;
+  ctx.fill();
+  
+  // Additional vertical rim for top/bottom depth
+  const verticalRimGradient = ctx.createLinearGradient(0, -ball.radius, 0, ball.radius);
+  verticalRimGradient.addColorStop(0, 'rgba(255, 255, 255, 0.15)'); // Bright top
+  verticalRimGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  verticalRimGradient.addColorStop(1, 'rgba(0, 0, 0, 0.2)'); // Dark bottom
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+  ctx.fillStyle = verticalRimGradient;
   ctx.fill();
   
   ctx.restore();
@@ -814,7 +1063,7 @@ function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): voi
   ctx.fillStyle = 'rgba(150, 170, 190, 0.5)';
   ctx.fill();
   
-  ctx.strokeStyle = '#B0B0B0';
+  ctx.strokeStyle = '#909090'; // Darker border (was #B0B0B0)
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);

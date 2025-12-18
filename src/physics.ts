@@ -1,4 +1,4 @@
-import type { Collision } from './types';
+import type { Collision, ExplosionParticle } from './types';
 import { 
   ball, 
   camera, 
@@ -20,7 +20,9 @@ import {
   getLastCheckpointScore,
   getLastCheckpointX,
   respawnIcons,
-  addRespawn
+  addRespawn,
+  enemies,
+  explosions
 } from './state';
 import { blockSize } from './constants';
 import { 
@@ -29,6 +31,45 @@ import {
   generateFarBackgroundBlocksAhead, 
   generateStarfieldAhead
 } from './blocks';
+
+// Create an explosion effect
+function createExplosion(x: number, y: number, isPlayerExplosion: boolean = false): void {
+  const particleCount = isPlayerExplosion ? 72 : 48; // More particles for player explosion
+  const particles: ExplosionParticle[] = [];
+  
+  // Base speed - 50% larger for player explosion
+  const baseSpeed = isPlayerExplosion ? 7.5 + Math.random() * 9 : 5 + Math.random() * 6;
+  
+  for (let i = 0; i < particleCount; i++) {
+    const angle = (Math.PI * 2 * i) / particleCount + Math.random() * 0.5;
+    const speed = baseSpeed;
+    
+    // For player explosion, mix white and orange particles (about 30% white)
+    const isWhite = isPlayerExplosion && Math.random() < 0.3;
+    
+    particles.push({
+      x: 0,
+      y: 0,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1.0,
+      maxLife: 0.8 + Math.random() * 0.4,
+      size: 0.5 + Math.random() * 1.5, // Smaller particles (0.5-2 pixels)
+      color: isWhite ? 'white' : 'orange'
+    });
+  }
+  
+  const maxLife = 0.5;
+  explosions.push({
+    x,
+    y,
+    radius: 0,
+    maxRadius: 40,
+    life: maxLife, // Start at maxLife, not 1.0
+    maxLife: maxLife,
+    particles
+  });
+}
 
 // Helper function to find the nearest safe platform block near a given x position
 function findNearestSafePlatform(targetX: number, searchRadius: number = 300): { x: number; y: number } | null {
@@ -66,6 +107,34 @@ function findNearestSafePlatform(targetX: number, searchRadius: number = 300): {
 }
 
 export function update(canvas: HTMLCanvasElement): void {
+  // Update explosions first - they should continue animating regardless of game state
+  for (let i = explosions.length - 1; i >= 0; i--) {
+    const explosion = explosions[i];
+    if (!explosion) continue;
+    
+    // Update explosion life
+    explosion.life -= 0.02;
+    
+    // Update explosion radius (expanding circle)
+    // Ensure radius never goes negative
+    const lifeRatio = Math.max(0, Math.min(1, explosion.life / explosion.maxLife));
+    explosion.radius = explosion.maxRadius * (1 - lifeRatio);
+    
+    // Update particles
+    for (let particle of explosion.particles) {
+      particle.x += particle.vx;
+      particle.y += particle.vy;
+      particle.vx *= 0.95; // Slow down particles
+      particle.vy *= 0.95;
+      particle.life -= 0.02;
+    }
+    
+    // Remove explosion when it's done
+    if (explosion.life <= 0) {
+      explosions.splice(i, 1);
+    }
+  }
+  
   // Handle game over state
   if (gameState === 'gameOver') {
     const jumpPressed = !!(keys[' '] || keys['ArrowUp'] || keys['w'] || keys['W']);
@@ -279,6 +348,174 @@ export function update(canvas: HTMLCanvasElement): void {
       // Collected!
       icon.collected = true;
       addRespawn();
+    }
+  }
+  
+  // Enemy spawning - random spawns at any time
+  // Spawn enemies randomly (2% chance per frame, roughly every 2-3 seconds)
+  const spawnChance = 0.02;
+  const maxEnemiesOnScreen = 2; // Don't spawn too many at once
+  
+  // Only spawn if we don't have too many enemies already
+  if (enemies.length < maxEnemiesOnScreen && Math.random() < spawnChance) {
+    // Spawn enemy off-screen to the right (just outside viewport)
+    const spawnX = camera.x + canvas.width + 50; // Just off-screen to the right
+    
+    // Find the tallest block currently visible on screen
+    let tallestBlockY = ground.y; // Default to ground level
+    
+    for (let pile of blockPiles) {
+      for (let block of pile.blocks) {
+        // Check if block is on screen or near the spawn area
+        const blockScreenX = block.x - camera.x;
+        if (blockScreenX >= -200 && blockScreenX <= canvas.width + 200) {
+          // Find the top of this column (lowest Y value = highest on screen)
+          if (block.y < tallestBlockY) {
+            tallestBlockY = block.y;
+          }
+        }
+      }
+    }
+    
+    // Spawn enemy at random height above the tallest block
+    // Y values are negative above ground, so we subtract to go higher
+    const minHeightAbove = 150; // At least 150px above tallest block
+    const maxHeightAbove = 400; // Up to 400px above tallest block
+    const heightAbove = minHeightAbove + Math.random() * (maxHeightAbove - minHeightAbove);
+    const spawnY = tallestBlockY - heightAbove;
+    
+    // Enemy flies horizontally left (toward player's original position) at a speed that makes them appear to fly across screen
+    // Since camera moves right with player, enemy needs negative vx to appear to move left on screen
+    const flySpeed = 5 + Math.random() * 3; // Speed relative to world (5-8 px/frame)
+    
+    const newEnemy = {
+      x: spawnX,
+      y: spawnY,
+      vx: -flySpeed, // Negative vx = moves left in world space = appears to fly left-to-right on screen
+      vy: 0,
+      radius: 12,
+      state: 'flying' as const,
+      blinkTimer: 0,
+      flySpeed: flySpeed, // Store original fly speed
+      chargeSpeed: 8, // Attack speed (reduced from 12)
+      targetX: 0, // Will be set when attack starts
+      targetY: 0, // Will be set when attack starts
+      antennaRotation: Math.random() * Math.PI * 2 // Random starting rotation
+    };
+    
+    enemies.push(newEnemy);
+  }
+  
+  // Update enemies
+  const alertDistance = 250; // Detection radius - starts blinking red (reduced from 400)
+  const attackDistance = 200; // Slightly smaller - starts attacking quickly after detection
+  
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const enemy = enemies[i];
+    if (enemy === undefined) continue;
+    
+    // Update antenna rotation (slow spin)
+    enemy.antennaRotation += 0.02; // Slow rotation speed
+    if (enemy.antennaRotation > Math.PI * 2) {
+      enemy.antennaRotation -= Math.PI * 2;
+    }
+    
+    // Calculate distance to player
+    const dx = ball.x - enemy.x;
+    const dy = ball.y - enemy.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    
+    // Update enemy state based on distance
+    if (enemy.state === 'flying') {
+      // Fly straight horizontally until detection
+      enemy.vx = -enemy.flySpeed;
+      enemy.vy = 0;
+      
+      if (distance < alertDistance) {
+        enemy.state = 'alert';
+        enemy.blinkTimer = 0;
+      }
+    } else if (enemy.state === 'alert') {
+      // Continue flying horizontally while alerting (blinking)
+      enemy.vx = -enemy.flySpeed;
+      enemy.vy = 0;
+      
+      // Update blink timer
+      enemy.blinkTimer += 0.3; // Faster blinking
+      
+      // Transition to attacking quickly after detection
+      if (distance < attackDistance) {
+        enemy.state = 'attacking';
+        // Lock onto player's position at this moment
+        enemy.targetX = ball.x;
+        enemy.targetY = ball.y;
+        // Calculate direction vector once
+        const targetDx = enemy.targetX - enemy.x;
+        const targetDy = enemy.targetY - enemy.y;
+        const targetDistance = Math.sqrt(targetDx * targetDx + targetDy * targetDy);
+        // Set velocity toward target (normalized direction * speed)
+        if (targetDistance > 0) {
+          enemy.vx = (targetDx / targetDistance) * enemy.chargeSpeed;
+          enemy.vy = (targetDy / targetDistance) * enemy.chargeSpeed;
+        }
+      }
+    } else if (enemy.state === 'attacking') {
+      // Already locked onto target - continue flying straight toward it
+      // Velocity is set once when entering attacking state, don't recalculate
+    }
+    
+    // Update position
+    const oldX = enemy.x;
+    const oldY = enemy.y;
+    enemy.x += enemy.vx;
+    enemy.y += enemy.vy;
+    
+    // Check collision with blocks
+    const enemyLeft = enemy.x - enemy.radius;
+    const enemyRight = enemy.x + enemy.radius;
+    const enemyTop = enemy.y - enemy.radius;
+    const enemyBottom = enemy.y + enemy.radius;
+    
+    let hitBlock = false;
+    for (let pile of blockPiles) {
+      for (let block of pile.blocks) {
+        const blockLeft = block.x;
+        const blockRight = block.x + blockSize;
+        const blockTop = block.y;
+        const blockBottom = block.y + blockSize;
+        
+        if (enemyRight > blockLeft && enemyLeft < blockRight && 
+            enemyBottom > blockTop && enemyTop < blockBottom) {
+          // Hit a block! Explode
+          hitBlock = true;
+          break;
+        }
+      }
+      if (hitBlock) break;
+    }
+    
+    if (hitBlock) {
+      // Explosion! Create explosion effect and remove enemy
+      createExplosion(enemy.x, enemy.y);
+      enemies.splice(i, 1);
+      continue;
+    }
+    
+    // Check collision with ball
+    if (distance < ball.radius + enemy.radius) {
+      // Explosion! Create explosions for both enemy and player
+      createExplosion(enemy.x, enemy.y, false); // Enemy explosion
+      createExplosion(ball.x, ball.y, true); // Player explosion (larger with white particles)
+      enemies.splice(i, 1);
+      setGameOverTriggered(true);
+      setGameState('falling');
+      continue;
+    }
+    
+    // Remove enemies that are far behind (off-screen to the left)
+    // Only remove if they've passed the player and are well off-screen
+    if (enemy.x < camera.x - 500 && enemy.x < ball.x - 500) {
+      enemies.splice(i, 1);
     }
   }
   

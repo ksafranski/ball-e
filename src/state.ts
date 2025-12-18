@@ -1,4 +1,4 @@
-import type { Ball, BlockPile, Camera, Ground, Platform, Star, GameState, Keys, RespawnIcon } from './types';
+import type { Ball, BlockPile, Camera, Ground, Platform, Star, GameState, Keys, RespawnIcon, Enemy, Explosion } from './types';
 
 // Initialize ground first
 export const ground: Ground = {
@@ -75,6 +75,8 @@ export function resetRespawns(): void {
   lastCheckpointX = 0;
   lastRespawnIconX = 0;
   respawnIcons.length = 0;
+  enemies.length = 0;
+  explosions.length = 0;
 }
 
 export function getLastRespawnIconX(): number {
@@ -102,6 +104,8 @@ export const backgroundBlockPiles: BlockPile[] = [];
 export const farBackgroundBlockPiles: BlockPile[] = [];
 export const starfieldStars: Star[] = [];
 export const respawnIcons: RespawnIcon[] = [];
+export const enemies: Enemy[] = [];
+export const explosions: Explosion[] = [];
 
 // Ball state
 export const ball: Ball = {

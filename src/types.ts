@@ -41,6 +41,21 @@ export interface RespawnIcon {
   collected: boolean;
 }
 
+export interface Enemy {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  state: 'flying' | 'alert' | 'attacking'; // 'alert' = blinking, 'attacking' = charging at player
+  blinkTimer: number;
+  flySpeed: number; // Horizontal fly speed (always flies left)
+  chargeSpeed: number; // Speed when attacking
+  targetX: number; // Target X position when attack started
+  targetY: number; // Target Y position when attack started
+  antennaRotation: number; // Rotation angle for antennas
+}
+
 export interface Ball {
   x: number;
   y: number;
@@ -89,4 +104,25 @@ export type GameState = 'playing' | 'falling' | 'gameOver' | 'respawning';
 
 export interface Keys {
   [key: string]: boolean;
+}
+
+export interface Explosion {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  particles: ExplosionParticle[];
+}
+
+export interface ExplosionParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: 'orange' | 'white'; // Particle color type
 }
