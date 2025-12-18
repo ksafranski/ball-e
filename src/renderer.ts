@@ -1,0 +1,588 @@
+import { 
+  ball, 
+  camera, 
+  ground,
+  blockPiles,
+  backgroundBlockPiles,
+  farBackgroundBlockPiles,
+  starfieldStars,
+  gameState,
+  keys
+} from './state';
+import {
+  blockSize,
+  blockBaseColor,
+  backgroundBlockBaseColor,
+  farBackgroundBlockBaseColor,
+  backgroundParallaxSpeed,
+  farBackgroundParallaxSpeed,
+  starfieldParallaxSpeed
+} from './constants';
+
+// Helper functions for color manipulation
+export function lightenColor(color: string, amount: number): string {
+  const num = parseInt(color.replace('#', ''), 16);
+  const r = Math.min(255, ((num >> 16) & 0xFF) + Math.floor(255 * amount));
+  const g = Math.min(255, ((num >> 8) & 0xFF) + Math.floor(255 * amount));
+  const b = Math.min(255, (num & 0xFF) + Math.floor(255 * amount));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+export function darkenColor(color: string, amount: number): string {
+  const num = parseInt(color.replace('#', ''), 16);
+  const r = Math.max(0, ((num >> 16) & 0xFF) - Math.floor(255 * amount));
+  const g = Math.max(0, ((num >> 8) & 0xFF) - Math.floor(255 * amount));
+  const b = Math.max(0, (num & 0xFF) - Math.floor(255 * amount));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+  // Clear canvas
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  ctx.imageSmoothingEnabled = false;
+  
+  // Draw starfield
+  ctx.save();
+  const starfieldOffset = Math.round(-camera.x * starfieldParallaxSpeed);
+  ctx.translate(starfieldOffset, 0);
+  
+  ctx.fillStyle = '#ffffff';
+  for (let star of starfieldStars) {
+    const starX = Math.round(star.x);
+    const starY = Math.round(star.y);
+    const screenX = starfieldOffset + starX;
+    
+    if (screenX >= -10 && screenX <= canvas.width + 10 && 
+        starY >= -10 && starY <= canvas.height + 10) {
+      ctx.globalAlpha = star.brightness;
+      ctx.beginPath();
+      ctx.arc(starX, starY, star.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1.0;
+  ctx.restore();
+  
+  // Draw far background blocks
+  ctx.save();
+  const farParallaxOffset = Math.round(-camera.x * farBackgroundParallaxSpeed);
+  ctx.translate(farParallaxOffset, 0);
+  
+  for (let pile of farBackgroundBlockPiles) {
+    for (let block of pile.blocks) {
+      const screenX = Math.round(farParallaxOffset + block.x);
+      const screenY = Math.round(block.y);
+      
+      ctx.fillStyle = farBackgroundBlockBaseColor;
+      ctx.fillRect(screenX, screenY, blockSize, blockSize);
+      
+      ctx.fillStyle = lightenColor(farBackgroundBlockBaseColor, 0.08);
+      ctx.beginPath();
+      ctx.moveTo(screenX, screenY);
+      ctx.lineTo(screenX + blockSize, screenY);
+      ctx.lineTo(screenX + blockSize - 1, screenY + 1);
+      ctx.lineTo(screenX + 1, screenY + 1);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.beginPath();
+      ctx.moveTo(screenX, screenY);
+      ctx.lineTo(screenX + 1, screenY + 1);
+      ctx.lineTo(screenX + 1, screenY + blockSize - 1);
+      ctx.lineTo(screenX, screenY + blockSize);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.fillStyle = darkenColor(farBackgroundBlockBaseColor, 0.08);
+      ctx.beginPath();
+      ctx.moveTo(screenX + 1, screenY + blockSize - 1);
+      ctx.lineTo(screenX + blockSize - 1, screenY + blockSize - 1);
+      ctx.lineTo(screenX + blockSize, screenY + blockSize);
+      ctx.lineTo(screenX, screenY + blockSize);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.beginPath();
+      ctx.moveTo(screenX + blockSize - 1, screenY + 1);
+      ctx.lineTo(screenX + blockSize, screenY);
+      ctx.lineTo(screenX + blockSize, screenY + blockSize);
+      ctx.lineTo(screenX + blockSize - 1, screenY + blockSize - 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  
+  // Draw background blocks
+  ctx.save();
+  const parallaxOffset = Math.round(-camera.x * backgroundParallaxSpeed);
+  ctx.translate(parallaxOffset, 0);
+  
+  for (let pile of backgroundBlockPiles) {
+    for (let block of pile.blocks) {
+      const screenX = Math.round(parallaxOffset + block.x);
+      const screenY = Math.round(block.y);
+      
+      ctx.fillStyle = backgroundBlockBaseColor;
+      ctx.fillRect(screenX, screenY, blockSize, blockSize);
+      
+      ctx.fillStyle = lightenColor(backgroundBlockBaseColor, 0.1);
+      ctx.beginPath();
+      ctx.moveTo(screenX, screenY);
+      ctx.lineTo(screenX + blockSize, screenY);
+      ctx.lineTo(screenX + blockSize - 1, screenY + 1);
+      ctx.lineTo(screenX + 1, screenY + 1);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.beginPath();
+      ctx.moveTo(screenX, screenY);
+      ctx.lineTo(screenX + 1, screenY + 1);
+      ctx.lineTo(screenX + 1, screenY + blockSize - 1);
+      ctx.lineTo(screenX, screenY + blockSize);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.fillStyle = darkenColor(backgroundBlockBaseColor, 0.1);
+      ctx.beginPath();
+      ctx.moveTo(screenX + 1, screenY + blockSize - 1);
+      ctx.lineTo(screenX + blockSize - 1, screenY + blockSize - 1);
+      ctx.lineTo(screenX + blockSize, screenY + blockSize);
+      ctx.lineTo(screenX, screenY + blockSize);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.beginPath();
+      ctx.moveTo(screenX + blockSize - 1, screenY + 1);
+      ctx.lineTo(screenX + blockSize, screenY);
+      ctx.lineTo(screenX + blockSize, screenY + blockSize);
+      ctx.lineTo(screenX + blockSize - 1, screenY + blockSize - 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  
+  // Draw foreground blocks
+  ctx.save();
+  const cameraOffset = Math.round(-camera.x);
+  ctx.translate(cameraOffset, 0);
+  
+  for (let pile of blockPiles) {
+    for (let block of pile.blocks) {
+      const blockX = Math.round(block.x);
+      const blockY = Math.round(block.y);
+      
+      ctx.fillStyle = blockBaseColor;
+      ctx.fillRect(blockX, blockY, blockSize, blockSize);
+      
+      ctx.fillStyle = lightenColor(blockBaseColor, 0.15);
+      ctx.beginPath();
+      ctx.moveTo(blockX, blockY);
+      ctx.lineTo(blockX + blockSize, blockY);
+      ctx.lineTo(blockX + blockSize - 2, blockY + 2);
+      ctx.lineTo(blockX + 2, blockY + 2);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.beginPath();
+      ctx.moveTo(blockX, blockY);
+      ctx.lineTo(blockX + 2, blockY + 2);
+      ctx.lineTo(blockX + 2, blockY + blockSize - 2);
+      ctx.lineTo(blockX, blockY + blockSize);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.fillStyle = darkenColor(blockBaseColor, 0.15);
+      ctx.beginPath();
+      ctx.moveTo(blockX + 2, blockY + blockSize - 2);
+      ctx.lineTo(blockX + blockSize - 2, blockY + blockSize - 2);
+      ctx.lineTo(blockX + blockSize, blockY + blockSize);
+      ctx.lineTo(blockX, blockY + blockSize);
+      ctx.closePath();
+      ctx.fill();
+      
+      ctx.beginPath();
+      ctx.moveTo(blockX + blockSize - 2, blockY + 2);
+      ctx.lineTo(blockX + blockSize, blockY);
+      ctx.lineTo(blockX + blockSize, blockY + blockSize);
+      ctx.lineTo(blockX + blockSize - 2, blockY + blockSize - 2);
+      ctx.closePath();
+      ctx.fill();
+      
+      const highlightGradient = ctx.createLinearGradient(
+        blockX, blockY,
+        blockX + blockSize, blockY + blockSize
+      );
+      highlightGradient.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
+      highlightGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = highlightGradient;
+      ctx.fillRect(blockX + 2, blockY + 2, blockSize - 4, blockSize - 4);
+    }
+  }
+  
+  // Draw ground
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(camera.x - 1000, ground.y, canvas.width + 2000, ground.height);
+  
+  ctx.restore();
+  
+  // Draw ball
+  if (gameState === 'playing') {
+    drawBall(ctx, canvas);
+  }
+  
+  // Draw game over overlay
+  if (gameState === 'gameOver') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.save();
+    ctx.font = 'bold 64px "Ubuntu Mono", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Game Over', canvas.width / 2, canvas.height / 2 - 80);
+    
+    ctx.font = '32px "Ubuntu Mono", monospace';
+    const scoreText = `Score: ${ball.score.toLocaleString()}`;
+    ctx.fillText(scoreText, canvas.width / 2, canvas.height / 2);
+    
+    ctx.font = '24px "Ubuntu Mono", monospace';
+    ctx.fillStyle = '#cccccc';
+    ctx.fillText('Press Space to Restart', canvas.width / 2, canvas.height / 2 + 60);
+    ctx.restore();
+  }
+  
+  // Draw score in top-left corner (screen space) - always render, even during game over
+  ctx.save();
+  // Reset all transforms and state
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1.0;
+  ctx.imageSmoothingEnabled = true;
+  
+  const scoreText = `Score: ${ball.score.toLocaleString()}`;
+  // Use system font fallback in case Ubuntu Mono isn't loaded
+  ctx.font = 'bold 18px "Ubuntu Mono", "Courier New", Courier, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  
+  const x = 20;
+  const y = 20;
+  
+  // Draw text with black outline for contrast
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 2;
+  ctx.strokeText(scoreText, x, y);
+  
+  // Draw white text on top
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(scoreText, x, y);
+  
+  ctx.restore();
+  
+  // Draw instructions in top-right corner (fade out after player moves and jumps)
+  if (ball.instructionFadeAlpha > 0) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = ball.instructionFadeAlpha;
+    ctx.imageSmoothingEnabled = true;
+    
+    const instructionText = 'Use arrows and space key to play';
+    ctx.font = '12px "Ubuntu Mono", "Courier New", Courier, monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffffff';
+    
+    // Draw text with black outline for contrast
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.strokeText(instructionText, canvas.width - 20, 20);
+    ctx.fillText(instructionText, canvas.width - 20, 20);
+    
+    ctx.restore();
+  }
+}
+
+function drawKeyboardControls(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1.0;
+  ctx.imageSmoothingEnabled = true;
+  
+  const keySize = 24;
+  const keySpacing = 8;
+  const padding = 20;
+  const startY = padding;
+  
+  // Check which keys are pressed
+  const leftPressed = !!(keys['ArrowLeft'] || keys['a'] || keys['A']);
+  const rightPressed = !!(keys['ArrowRight'] || keys['d'] || keys['D']);
+  const spacePressed = !!(keys[' '] || keys['ArrowUp'] || keys['w'] || keys['W']);
+  
+  // Calculate positions - all in one row, right-aligned
+  // Order: left arrow, right arrow, space
+  const spaceBarWidth = keySize * 2;
+  const totalWidth = keySize + keySpacing + keySize + keySpacing + spaceBarWidth;
+  const startX = canvas.width - padding - totalWidth;
+  
+  // Draw left arrow key
+  drawArrowKey(ctx, startX, startY, keySize, 'left', leftPressed);
+  
+  // Draw right arrow key
+  const rightKeyX = startX + keySize + keySpacing;
+  drawArrowKey(ctx, rightKeyX, startY, keySize, 'right', rightPressed);
+  
+  // Draw space bar
+  const spaceBarX = rightKeyX + keySize + keySpacing;
+  drawSpaceBar(ctx, spaceBarX, startY, spaceBarWidth, keySize, spacePressed);
+  
+  ctx.restore();
+}
+
+function drawArrowKey(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, direction: 'left' | 'right', pressed: boolean): void {
+  // Key border only (no fill) - thin white border
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, size, size);
+  
+  // Draw arrow
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.5;
+  
+  const centerX = x + size / 2;
+  const centerY = y + size / 2;
+  const arrowSize = size * 0.35;
+  
+  ctx.beginPath();
+  if (direction === 'left') {
+    // Left arrow: <
+    ctx.moveTo(centerX + arrowSize / 2, centerY);
+    ctx.lineTo(centerX - arrowSize / 2, centerY - arrowSize / 2);
+    ctx.lineTo(centerX - arrowSize / 2, centerY + arrowSize / 2);
+    ctx.closePath();
+  } else {
+    // Right arrow: >
+    ctx.moveTo(centerX - arrowSize / 2, centerY);
+    ctx.lineTo(centerX + arrowSize / 2, centerY - arrowSize / 2);
+    ctx.lineTo(centerX + arrowSize / 2, centerY + arrowSize / 2);
+    ctx.closePath();
+  }
+  ctx.fill();
+}
+
+function drawSpaceBar(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, pressed: boolean): void {
+  // Space bar border only (no fill) - thin white border
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, width, height);
+  
+  // Draw "SPACE" text
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '8px "Ubuntu Mono", "Courier New", Courier, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SPACE', x + width / 2, y + height / 2);
+}
+
+function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+  ctx.save();
+  ctx.translate(ball.x - camera.x, ball.y);
+  
+  const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+  const isMoving = speed > 0.5;
+  
+  const targetEyeAngle = isMoving ? Math.atan2(ball.vy, ball.vx) : 0;
+  const smoothingFactor = 0.15;
+  ball.eyeAngle += (targetEyeAngle - ball.eyeAngle) * smoothingFactor;
+  
+  ctx.save();
+  
+  const ballGradient = ctx.createRadialGradient(
+    -ball.radius * 0.3, 
+    -ball.radius * 0.3, 
+    ball.radius * 0.2,
+    0, 
+    0, 
+    ball.radius
+  );
+  
+  ballGradient.addColorStop(0, '#FFFFFF');
+  ballGradient.addColorStop(0.3, '#F5F5F5');
+  ballGradient.addColorStop(0.6, '#E8E8E8');
+  ballGradient.addColorStop(1, '#D0D0D0');
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+  ctx.fillStyle = ballGradient;
+  ctx.fill();
+  
+  ctx.restore();
+  
+  ctx.save();
+  
+  const backShadeGradient = ctx.createRadialGradient(
+    ball.radius * 0.4, 
+    ball.radius * 0.4, 
+    0,
+    ball.radius * 0.4, 
+    ball.radius * 0.4, 
+    ball.radius * 0.8
+  );
+  backShadeGradient.addColorStop(0, 'rgba(180, 180, 180, 0.4)');
+  backShadeGradient.addColorStop(0.5, 'rgba(200, 200, 200, 0.2)');
+  backShadeGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+  ctx.fillStyle = backShadeGradient;
+  ctx.fill();
+  
+  const rimGradient = ctx.createLinearGradient(-ball.radius, 0, ball.radius, 0);
+  rimGradient.addColorStop(0, 'rgba(0, 0, 0, 0.15)');
+  rimGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  rimGradient.addColorStop(1, 'rgba(255, 255, 255, 0.1)');
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+  ctx.fillStyle = rimGradient;
+  ctx.fill();
+  
+  ctx.restore();
+  
+  ctx.save();
+  
+  // Panel lines
+  ctx.strokeStyle = 'rgba(200, 200, 200, 0.3)';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < 6; i++) {
+    const lineAngle = (i / 6) * Math.PI * 2;
+    const startX = Math.cos(lineAngle) * ball.radius * 0.3;
+    const startY = Math.sin(lineAngle) * ball.radius * 0.3;
+    const endX = Math.cos(lineAngle) * ball.radius * 0.9;
+    const endY = Math.sin(lineAngle) * ball.radius * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+  }
+  
+  // Eye
+  const eyeCenterX = Math.cos(ball.eyeAngle) * ball.radius * 0.4;
+  const eyeCenterY = Math.sin(ball.eyeAngle) * ball.radius * 0.4;
+  const eyeRadius = ball.radius * 0.5;
+  
+  const eyeInnerGradient = ctx.createRadialGradient(
+    eyeCenterX, eyeCenterY, 0,
+    eyeCenterX, eyeCenterY, eyeRadius
+  );
+  eyeInnerGradient.addColorStop(0, '#4a5a6a');
+  eyeInnerGradient.addColorStop(0.7, '#5a6a7a');
+  eyeInnerGradient.addColorStop(1, '#6a7a8a');
+  
+  ctx.beginPath();
+  ctx.arc(eyeCenterX, eyeCenterY, eyeRadius, 0, Math.PI * 2);
+  ctx.fillStyle = eyeInnerGradient;
+  ctx.fill();
+  
+  const glowGradient = ctx.createRadialGradient(
+    eyeCenterX, eyeCenterY, eyeRadius * 0.6,
+    eyeCenterX, eyeCenterY, eyeRadius * 0.95
+  );
+  glowGradient.addColorStop(0, 'rgba(100, 120, 140, 0)');
+  glowGradient.addColorStop(0.5, 'rgba(120, 150, 180, 0.6)');
+  glowGradient.addColorStop(1, 'rgba(140, 170, 200, 0.8)');
+  
+  ctx.beginPath();
+  ctx.arc(eyeCenterX, eyeCenterY, eyeRadius * 0.95, 0, Math.PI * 2);
+  ctx.fillStyle = glowGradient;
+  ctx.fill();
+  
+  const pupilRadius = eyeRadius * 0.6;
+  ctx.beginPath();
+  ctx.arc(eyeCenterX, eyeCenterY, pupilRadius, 0, Math.PI * 2);
+  ctx.fillStyle = '#2a3a4a';
+  ctx.fill();
+  
+  ctx.beginPath();
+  ctx.arc(eyeCenterX - pupilRadius * 0.2, eyeCenterY - pupilRadius * 0.2, pupilRadius * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(150, 170, 190, 0.5)';
+  ctx.fill();
+  
+  ctx.strokeStyle = '#B0B0B0';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  ctx.restore();
+  
+  // Antenna
+  const antennaLength = ball.radius * 0.5;
+  const antennaTopX = 0;
+  const antennaTopY = -ball.radius;
+  const antennaEndY = antennaTopY - antennaLength;
+  const antennaBallRadius = ball.radius * 0.15;
+  
+  ctx.strokeStyle = '#C0C0C0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(antennaTopX, antennaTopY);
+  ctx.lineTo(antennaTopX, antennaEndY);
+  ctx.stroke();
+  
+  const antennaBallGradient = ctx.createRadialGradient(
+    antennaTopX, antennaEndY, 0,
+    antennaTopX, antennaEndY, antennaBallRadius
+  );
+  antennaBallGradient.addColorStop(0, '#FFFFFF');
+  antennaBallGradient.addColorStop(0.5, '#E0E0E0');
+  antennaBallGradient.addColorStop(1, '#C0C0C0');
+  
+  ctx.beginPath();
+  ctx.arc(antennaTopX, antennaEndY, antennaBallRadius, 0, Math.PI * 2);
+  ctx.fillStyle = antennaBallGradient;
+  ctx.fill();
+  
+  ctx.strokeStyle = '#A0A0A0';
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+  
+  // Signal blip
+  const currentSpeed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+  if (currentSpeed < 0.5 && ball.signalBlipTime > 0 && ball.signalBlipTime < 1.0) {
+    const maxRadius = ball.radius * 1.2;
+    const numBlips = 3;
+    const blipSpacing = 0.25;
+    
+    for (let i = 0; i < numBlips; i++) {
+      const blipProgress = ball.signalBlipTime - (i * blipSpacing);
+      
+      if (blipProgress > 0 && blipProgress < 1.0) {
+        const ringRadius = blipProgress * maxRadius;
+        const ringOpacity = Math.pow(1 - blipProgress, 2) * 0.7;
+        
+        if (ringRadius > antennaBallRadius && ringOpacity > 0.05) {
+          ctx.strokeStyle = `rgba(100, 150, 255, ${ringOpacity})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(antennaTopX, antennaEndY, ringRadius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+    
+    const tipOpacity = Math.pow(1 - ball.signalBlipTime, 2) * 0.9;
+    if (tipOpacity > 0.05) {
+      ctx.fillStyle = `rgba(100, 150, 255, ${tipOpacity})`;
+      ctx.beginPath();
+      ctx.arc(antennaTopX, antennaEndY, antennaBallRadius * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  
+  ctx.restore();
+}
