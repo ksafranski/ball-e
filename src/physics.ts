@@ -34,18 +34,28 @@ import {
 
 // Create an explosion effect
 function createExplosion(x: number, y: number, isPlayerExplosion: boolean = false): void {
-  const particleCount = isPlayerExplosion ? 72 : 48; // More particles for player explosion
+  // Much more particles for detailed, realistic explosion
+  const particleCount = isPlayerExplosion ? 120 : 80; // Increased significantly
   const particles: ExplosionParticle[] = [];
   
   // Base speed - 50% larger for player explosion
   const baseSpeed = isPlayerExplosion ? 7.5 + Math.random() * 9 : 5 + Math.random() * 6;
   
   for (let i = 0; i < particleCount; i++) {
-    const angle = (Math.PI * 2 * i) / particleCount + Math.random() * 0.5;
-    const speed = baseSpeed;
+    // More varied angles with randomness
+    const baseAngle = (Math.PI * 2 * i) / particleCount;
+    const angleVariation = (Math.random() - 0.5) * 0.8; // More variation
+    const angle = baseAngle + angleVariation;
+    
+    // Varied speeds for more realistic explosion
+    const speedVariation = 0.7 + Math.random() * 0.6; // 0.7 to 1.3 multiplier
+    const speed = baseSpeed * speedVariation;
     
     // For player explosion, mix white and orange particles (about 30% white)
     const isWhite = isPlayerExplosion && Math.random() < 0.3;
+    
+    // More varied particle sizes
+    const sizeVariation = isPlayerExplosion ? (0.8 + Math.random() * 2.2) : (0.5 + Math.random() * 1.8);
     
     particles.push({
       x: 0,
@@ -53,8 +63,8 @@ function createExplosion(x: number, y: number, isPlayerExplosion: boolean = fals
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       life: 1.0,
-      maxLife: 0.8 + Math.random() * 0.4,
-      size: 0.5 + Math.random() * 1.5, // Smaller particles (0.5-2 pixels)
+      maxLife: 0.6 + Math.random() * 0.6, // More varied lifetimes
+      size: sizeVariation,
       color: isWhite ? 'white' : 'orange'
     });
   }
@@ -120,13 +130,21 @@ export function update(canvas: HTMLCanvasElement): void {
     const lifeRatio = Math.max(0, Math.min(1, explosion.life / explosion.maxLife));
     explosion.radius = explosion.maxRadius * (1 - lifeRatio);
     
-    // Update particles
+    // Update particles with more realistic physics
     for (let particle of explosion.particles) {
+      // Apply gravity to particles for more realistic fall
+      particle.vy += 0.15; // Gravity effect
+      
+      // Update position
       particle.x += particle.vx;
       particle.y += particle.vy;
-      particle.vx *= 0.95; // Slow down particles
-      particle.vy *= 0.95;
-      particle.life -= 0.02;
+      
+      // Air resistance - particles slow down over time
+      particle.vx *= 0.96;
+      particle.vy *= 0.96;
+      
+      // Fade out over time
+      particle.life -= 0.015 + Math.random() * 0.01; // Slight variation in fade speed
     }
     
     // Remove explosion when it's done
@@ -400,7 +418,9 @@ export function update(canvas: HTMLCanvasElement): void {
       chargeSpeed: 8, // Attack speed (reduced from 12)
       targetX: 0, // Will be set when attack starts
       targetY: 0, // Will be set when attack starts
-      antennaRotation: Math.random() * Math.PI * 2 // Random starting rotation
+      antennaRotation: Math.random() * Math.PI * 2, // Random starting rotation
+      floatOffset: 0, // Vertical float offset
+      floatSpeed: 0.03 + Math.random() * 0.02 // Random float speed (0.03-0.05)
     };
     
     enemies.push(newEnemy);
@@ -425,20 +445,28 @@ export function update(canvas: HTMLCanvasElement): void {
     const dy = ball.y - enemy.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
     
+    // Update float offset for bobbing effect (only when flying or alerting)
+    if (enemy.state === 'flying' || enemy.state === 'alert') {
+      enemy.floatOffset += enemy.floatSpeed;
+      if (enemy.floatOffset > Math.PI * 2) {
+        enemy.floatOffset -= Math.PI * 2;
+      }
+    }
+    
     // Update enemy state based on distance
     if (enemy.state === 'flying') {
-      // Fly straight horizontally until detection
+      // Fly straight horizontally with vertical bobbing
       enemy.vx = -enemy.flySpeed;
-      enemy.vy = 0;
+      enemy.vy = Math.sin(enemy.floatOffset) * 1.5; // Vertical oscillation
       
       if (distance < alertDistance) {
         enemy.state = 'alert';
         enemy.blinkTimer = 0;
       }
     } else if (enemy.state === 'alert') {
-      // Continue flying horizontally while alerting (blinking)
+      // Continue flying horizontally with vertical bobbing while alerting (blinking)
       enemy.vx = -enemy.flySpeed;
-      enemy.vy = 0;
+      enemy.vy = Math.sin(enemy.floatOffset) * 1.5; // Vertical oscillation
       
       // Update blink timer
       enemy.blinkTimer += 0.3; // Faster blinking

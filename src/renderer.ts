@@ -901,23 +901,75 @@ function drawExplosion(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
   ctx.save();
   ctx.translate(explosion.x - camera.x, explosion.y);
   
-  // Draw particles only (no gradient background)
+  // Draw particles with more detail and realism
   for (const particle of explosion.particles) {
     const particleLife = particle.life / particle.maxLife;
     const particleAlpha = Math.max(0, particleLife);
     
+    if (particleAlpha <= 0) continue;
+    
     ctx.globalAlpha = particleAlpha;
     
-    // Use particle color - white or orange
+    // Calculate particle size (shrinks as it fades)
+    const currentSize = particle.size * (0.3 + 0.7 * particleLife); // Shrinks more as it fades
+    
+    // Determine particle color with variation
+    let particleColor: string;
     if (particle.color === 'white') {
-      ctx.fillStyle = `rgba(255, 255, 255, ${particleAlpha})`;
+      // White particles with slight yellow tint
+      const brightness = 200 + Math.floor(particleLife * 55);
+      particleColor = `rgba(${brightness}, ${brightness}, ${brightness}, ${particleAlpha})`;
     } else {
-      ctx.fillStyle = `rgba(255, ${150 + Math.random() * 105}, 0, ${particleAlpha})`;
+      // Orange particles with color variation (orange to red-orange)
+      const red = 255;
+      const green = 120 + Math.floor(particleLife * 80); // Fades from orange to red
+      const blue = Math.floor(particleLife * 30);
+      particleColor = `rgba(${red}, ${green}, ${blue}, ${particleAlpha})`;
     }
     
+    // Draw particle with slight glow effect for larger particles
+    if (currentSize > 1.5) {
+      // Add glow for larger particles
+      const glowGradient = ctx.createRadialGradient(
+        particle.x, particle.y, 0,
+        particle.x, particle.y, currentSize * 1.5
+      );
+      
+      // Extract RGB values from particleColor for glow
+      const rgbMatch = particleColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (rgbMatch) {
+        const r = rgbMatch[1];
+        const g = rgbMatch[2];
+        const b = rgbMatch[3];
+        glowGradient.addColorStop(0, particleColor);
+        glowGradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${particleAlpha * 0.5})`);
+        glowGradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      } else {
+        glowGradient.addColorStop(0, particleColor);
+        glowGradient.addColorStop(1, particleColor.replace(/[\d\.]+\)$/, '0)'));
+      }
+      
+      ctx.fillStyle = glowGradient;
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, currentSize * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    // Draw main particle
+    ctx.fillStyle = particleColor;
     ctx.beginPath();
-    ctx.arc(particle.x, particle.y, particle.size * particleLife, 0, Math.PI * 2);
+    ctx.arc(particle.x, particle.y, currentSize, 0, Math.PI * 2);
     ctx.fill();
+    
+    // Add small highlight to larger particles for more detail
+    if (currentSize > 1) {
+      ctx.globalAlpha = particleAlpha * 0.3;
+      ctx.fillStyle = `rgba(255, 255, 255, ${particleAlpha * 0.3})`;
+      ctx.beginPath();
+      ctx.arc(particle.x - currentSize * 0.3, particle.y - currentSize * 0.3, currentSize * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = particleAlpha; // Reset alpha
+    }
   }
   
   ctx.globalAlpha = 1.0;

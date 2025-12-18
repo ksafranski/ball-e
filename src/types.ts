@@ -54,6 +54,8 @@ export interface Enemy {
   targetX: number; // Target X position when attack started
   targetY: number; // Target Y position when attack started
   antennaRotation: number; // Rotation angle for antennas
+  floatOffset: number; // Vertical float offset for bobbing effect
+  floatSpeed: number; // Speed of floating animation
 }
 
 export interface Ball {
