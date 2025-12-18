@@ -6,8 +6,13 @@ import {
   farBackgroundBlockPiles, 
   starfieldStars,
   camera,
-  ground 
+  ground,
+  respawnIcons,
+  respawnsRemaining,
+  getLastRespawnIconX,
+  setLastRespawnIconX
 } from './state';
+import type { RespawnIcon } from './types';
 import { 
   blockSize, 
   generationDistance, 
@@ -94,7 +99,12 @@ export function generateBlocksAhead(): void {
   
   while (maxX < generateUntil) {
     const nextPileX = Math.round(maxX + 100 + Math.random() * 200);
-    blockPiles.push(generateBlockPile(nextPileX));
+    const newPile = generateBlockPile(nextPileX);
+    blockPiles.push(newPile);
+    
+    // Possibly generate a respawn icon above this pile
+    generateRespawnIconForPile(newPile);
+    
     maxX = nextPileX + blockSize * 5;
   }
   
@@ -107,6 +117,88 @@ export function generateBlocksAhead(): void {
       }
     }
   });
+  
+  // Clean up respawn icons that are far behind
+  for (let i = respawnIcons.length - 1; i >= 0; i--) {
+    const icon = respawnIcons[i];
+    if (icon.x < cameraWorldX - cleanupDistance || icon.collected) {
+      respawnIcons.splice(i, 1);
+    }
+  }
+}
+
+// Generate a respawn icon above a block pile (with distance-based spawning)
+function generateRespawnIconForPile(pile: BlockPile): void {
+  // Use window.innerWidth as screen length (approximate)
+  const screenLength = typeof window !== 'undefined' ? window.innerWidth : 1920;
+  
+  // Calculate required distance based on respawns remaining
+  // More respawns = longer distance between tokens
+  // 3 respawns: 12 screen lengths (very rare)
+  // 2 respawns: 8 screen lengths
+  // 1 respawn: 5 screen lengths
+  // 0 respawns: 3 screen lengths (minimum)
+  let requiredDistance: number;
+  if (respawnsRemaining >= 3) {
+    requiredDistance = 12 * screenLength; // Very rare when they have plenty
+  } else if (respawnsRemaining === 2) {
+    requiredDistance = 8 * screenLength;
+  } else if (respawnsRemaining === 1) {
+    requiredDistance = 5 * screenLength;
+  } else {
+    requiredDistance = 3 * screenLength; // Minimum distance
+  }
+  
+  // Check if we've traveled far enough since last respawn icon
+  const lastIconX = getLastRespawnIconX();
+  const pileCenterX = pile.x + (pile.blocks.length > 0 ? blockSize / 2 : 0);
+  const distanceSinceLastIcon = pileCenterX - lastIconX;
+  
+  // Don't spawn if we haven't traveled far enough
+  if (distanceSinceLastIcon < requiredDistance) {
+    return;
+  }
+  
+  // Find the highest block in the pile
+  let highestBlock = pile.blocks[0];
+  for (const block of pile.blocks) {
+    if (block.y < highestBlock.y) {
+      highestBlock = block;
+    }
+  }
+  
+  // Position icon above the highest block
+  // Double jump height: jumpPower * 2 ≈ 30, with gravity the total height is roughly 200-250px
+  // Use 220px to be safe
+  const doubleJumpHeight = 220;
+  const iconY = highestBlock.y - doubleJumpHeight;
+  
+  // Check minimum distance from existing icons (minimum 400 pixels apart)
+  const minDistance = 400;
+  let tooClose = false;
+  for (const existingIcon of respawnIcons) {
+    if (existingIcon.collected) continue;
+    
+    const dx = pileCenterX - existingIcon.x;
+    const dy = iconY - existingIcon.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    
+    if (distance < minDistance) {
+      tooClose = true;
+      break;
+    }
+  }
+  
+  // Only spawn if not too close to existing icons
+  if (!tooClose) {
+    respawnIcons.push({
+      x: pileCenterX,
+      y: iconY,
+      collected: false
+    });
+    // Update last respawn icon position
+    setLastRespawnIconX(pileCenterX);
+  }
 }
 
 // Generate a single background block pile

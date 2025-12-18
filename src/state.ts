@@ -1,4 +1,4 @@
-import type { Ball, BlockPile, Camera, Ground, Platform, Star, GameState, Keys } from './types';
+import type { Ball, BlockPile, Camera, Ground, Platform, Star, GameState, Keys, RespawnIcon } from './types';
 
 // Initialize ground first
 export const ground: Ground = {
@@ -28,6 +28,67 @@ export function setGameOverTriggered(value: boolean): void {
   gameOverTriggered = value;
 }
 
+// Checkpoint and respawn system
+export interface Checkpoint {
+  x: number;
+  y: number;
+}
+
+export let checkpoint: Checkpoint | null = null;
+export let respawnsRemaining = 3;
+export let respawnFadeAlpha = 1.0; // 1.0 = fully faded, 0.0 = fully visible
+let lastCheckpointScore = 0; // Track score when checkpoint was last saved
+let lastCheckpointX = 0; // Track x position when checkpoint was last saved
+let lastRespawnIconX = 0; // Track x position of last respawn icon spawned
+
+export function setCheckpoint(x: number, y: number): void {
+  checkpoint = { x, y };
+  lastCheckpointScore = ball.score;
+  lastCheckpointX = x;
+}
+
+export function getLastCheckpointScore(): number {
+  return lastCheckpointScore;
+}
+
+export function getLastCheckpointX(): number {
+  return lastCheckpointX;
+}
+
+export function setRespawnFadeAlpha(alpha: number): void {
+  respawnFadeAlpha = alpha;
+}
+
+export function useRespawn(): boolean {
+  if (respawnsRemaining > 0) {
+    respawnsRemaining--;
+    return true;
+  }
+  return false;
+}
+
+export function resetRespawns(): void {
+  respawnsRemaining = 3;
+  checkpoint = null;
+  respawnFadeAlpha = 1.0;
+  lastCheckpointScore = 0;
+  lastCheckpointX = 0;
+  lastRespawnIconX = 0;
+  respawnIcons.length = 0;
+}
+
+export function getLastRespawnIconX(): number {
+  return lastRespawnIconX;
+}
+
+export function setLastRespawnIconX(x: number): void {
+  lastRespawnIconX = x;
+}
+
+export function addRespawn(): void {
+  respawnsRemaining++;
+}
+
 // Camera system
 export const camera: Camera = {
   x: 0, // Camera offset
@@ -40,6 +101,7 @@ export const blockPiles: BlockPile[] = [];
 export const backgroundBlockPiles: BlockPile[] = [];
 export const farBackgroundBlockPiles: BlockPile[] = [];
 export const starfieldStars: Star[] = [];
+export const respawnIcons: RespawnIcon[] = [];
 
 // Ball state
 export const ball: Ball = {

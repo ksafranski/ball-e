@@ -10,15 +10,60 @@ import {
   setGameState,
   setGameOverTriggered,
   gameOverTriggered,
-  keys
+  keys,
+  setCheckpoint,
+  checkpoint,
+  useRespawn,
+  respawnFadeAlpha,
+  setRespawnFadeAlpha,
+  respawnsRemaining,
+  getLastCheckpointScore,
+  getLastCheckpointX,
+  respawnIcons,
+  addRespawn
 } from './state';
 import { blockSize } from './constants';
 import { 
   generateBlocksAhead, 
   generateBackgroundBlocksAhead, 
   generateFarBackgroundBlocksAhead, 
-  generateStarfieldAhead 
+  generateStarfieldAhead
 } from './blocks';
+
+// Helper function to find the nearest safe platform block near a given x position
+function findNearestSafePlatform(targetX: number, searchRadius: number = 300): { x: number; y: number } | null {
+  let nearestBlock: { x: number; y: number; distance: number } | null = null;
+  
+  // Search through all blocks to find the nearest one within search radius
+  for (let pile of blockPiles) {
+    for (let block of pile.blocks) {
+      const blockCenterX = block.x + blockSize / 2;
+      const distance = Math.abs(blockCenterX - targetX);
+      
+      // Only consider blocks within search radius and that are platform tops
+      if (distance <= searchRadius) {
+        // Check if this is a top block (platform surface)
+        let isTopBlock = true;
+        for (let otherPile of blockPiles) {
+          for (let otherBlock of otherPile.blocks) {
+            // If there's a block directly above this one, it's not a top block
+            if (otherBlock.x === block.x && otherBlock.y < block.y && Math.abs(otherBlock.y - block.y) < blockSize * 2) {
+              isTopBlock = false;
+              break;
+            }
+          }
+          if (!isTopBlock) break;
+        }
+        
+        if (isTopBlock && (!nearestBlock || distance < nearestBlock.distance)) {
+          nearestBlock = { x: blockCenterX, y: block.y, distance };
+        }
+      }
+    }
+  }
+  
+  return nearestBlock ? { x: nearestBlock.x, y: nearestBlock.y } : null;
+}
 
 export function update(canvas: HTMLCanvasElement): void {
   // Handle game over state
@@ -31,15 +76,112 @@ export function update(canvas: HTMLCanvasElement): void {
     return;
   }
   
+  // Handle respawning state (fade-in animation)
+  if (gameState === 'respawning') {
+    // Fade in over time
+    const fadeSpeed = 0.05;
+    if (respawnFadeAlpha > 0) {
+      setRespawnFadeAlpha(Math.max(0, respawnFadeAlpha - fadeSpeed));
+    } else {
+      // Fade complete, return to playing
+      setGameState('playing');
+      setRespawnFadeAlpha(0);
+      // Reset gameOverTriggered so falling can be detected again
+      setGameOverTriggered(false);
+    }
+    return;
+  }
+  
   // Handle falling state
   if (gameState === 'falling') {
     ball.vy += ball.gravity;
     ball.y += ball.vy;
     
     if (ball.y - ball.radius > canvas.height) {
-      setGameState('gameOver');
-      ball.maxDistance = Math.max(ball.maxDistance, ball.x);
-      ball.score = Math.floor(ball.maxDistance);
+      // Check if we have respawns available
+      if (respawnsRemaining > 0) {
+        // Ensure we have a checkpoint (fallback to starting position if needed)
+        const respawnCheckpoint = checkpoint || { x: blockSize * 1.5, y: -ball.radius };
+        
+        // Use a respawn
+        useRespawn();
+        
+        // Reset gameOverTriggered so falling can be detected again after respawn
+        setGameOverTriggered(false);
+        
+        // Ensure blocks are generated at checkpoint location before respawning
+        // Temporarily move ball to checkpoint to trigger block generation
+        const tempBallX = ball.x;
+        ball.x = respawnCheckpoint.x;
+        generateBlocksAhead();
+        generateBackgroundBlocksAhead();
+        generateFarBackgroundBlocksAhead();
+        ball.x = tempBallX;
+        
+        // Find a safe platform near the checkpoint to respawn on
+        // This prevents respawning over empty space
+        const safePlatform = findNearestSafePlatform(respawnCheckpoint.x, 300);
+        let respawnX = respawnCheckpoint.x;
+        let respawnY = respawnCheckpoint.y;
+        
+        if (safePlatform) {
+          // Use the safe platform position
+          respawnX = safePlatform.x;
+          respawnY = safePlatform.y;
+        }
+        
+        // Calculate safe respawn position centered relative to camera
+        // Camera follows ball at 30% from left edge of screen
+        const cameraOffset = canvas.width * 0.3;
+        
+        // Set camera to respawn position first
+        camera.targetX = respawnX - cameraOffset;
+        camera.x = camera.targetX;
+        
+        // Ensure camera doesn't go negative (left boundary)
+        if (camera.x < 0) {
+          camera.x = 0;
+          camera.targetX = 0;
+        }
+        
+        // Respawn ball at safe position
+        ball.x = respawnX;
+        
+        // Ensure ball is not too close to left edge (camera boundary)
+        // Ball should be at least cameraOffset + radius from camera position
+        const minBallX = camera.x + cameraOffset + ball.radius;
+        if (ball.x < minBallX) {
+          ball.x = minBallX;
+          // Recalculate camera to keep ball centered
+          camera.targetX = ball.x - cameraOffset;
+          camera.x = camera.targetX;
+        }
+        
+        // Position ball above respawn point, ensuring it's visible on screen
+        // Drop from a safe height above the platform
+        const dropHeight = 200; // How far above platform to drop from
+        ball.y = respawnY - dropHeight;
+        // Ensure ball is at least visible on screen (not above top)
+        if (ball.y < -ball.radius) {
+          ball.y = -ball.radius;
+        }
+        
+        // Reset ball physics
+        ball.vx = 0;
+        ball.vy = 2; // Small initial downward velocity
+        ball.doubleJumpUsed = false;
+        ball.onGround = false;
+        ball.wasOnGround = false;
+        
+        // Start fade-in
+        setRespawnFadeAlpha(1.0);
+        setGameState('respawning');
+      } else {
+        // No respawns left, game over
+        setGameState('gameOver');
+        ball.maxDistance = Math.max(ball.maxDistance, ball.x);
+        ball.score = Math.floor(ball.maxDistance);
+      }
     }
     return;
   }
@@ -48,17 +190,15 @@ export function update(canvas: HTMLCanvasElement): void {
   const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
   const isMoving = speed > 0.5;
   
-  if (!isMoving && ball.wasMoving) {
-    ball.signalBlipTime = 0;
-    if (ball.hasStartedPlaying) {
-      ball.maxDistance = Math.max(ball.maxDistance, ball.x);
-      ball.score = Math.floor(ball.maxDistance);
-    }
-  }
-  
+  // Update maxDistance continuously while playing
   if (ball.hasStartedPlaying) {
     ball.maxDistance = Math.max(ball.maxDistance, ball.x);
     ball.score = Math.floor(ball.maxDistance);
+  }
+  
+  // Handle blip animation when ball stops moving
+  if (!isMoving && ball.wasMoving) {
+    ball.signalBlipTime = 0;
   }
   
   const startingX = blockSize * 1.5;
@@ -126,6 +266,22 @@ export function update(canvas: HTMLCanvasElement): void {
   setCurrentPlatform(null);
   ball.onGround = false;
   
+  // Check respawn icon collection
+  const iconRadius = 20; // Same as ball radius for easy collection
+  for (const icon of respawnIcons) {
+    if (icon.collected) continue;
+    
+    const dx = ball.x - icon.x;
+    const dy = ball.y - icon.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    
+    if (distance < ball.radius + iconRadius) {
+      // Collected!
+      icon.collected = true;
+      addRespawn();
+    }
+  }
+  
   // Check collisions
   const ballLeft = ball.x - ball.radius;
   const ballRight = ball.x + ball.radius;
@@ -189,6 +345,11 @@ export function update(canvas: HTMLCanvasElement): void {
         width: blockSize,
         height: 5,
       });
+      
+      // Save checkpoint every time the ball lands (when transitioning from air to ground)
+      if (!ball.wasOnGround && ball.onGround && ball.hasStartedPlaying) {
+        setCheckpoint(ball.x, ball.y);
+      }
       
       if (!ball.wasOnGround) {
         ball.doubleJumpUsed = false;

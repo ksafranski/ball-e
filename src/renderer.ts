@@ -7,7 +7,10 @@ import {
   farBackgroundBlockPiles,
   starfieldStars,
   gameState,
-  keys
+  keys,
+  respawnFadeAlpha,
+  respawnsRemaining,
+  respawnIcons
 } from './state';
 import {
   blockSize,
@@ -34,6 +37,204 @@ export function darkenColor(color: string, amount: number): string {
   const g = Math.max(0, ((num >> 8) & 0xFF) - Math.floor(255 * amount));
   const b = Math.max(0, (num & 0xFF) - Math.floor(255 * amount));
   return `rgb(${r}, ${g}, ${b})`;
+}
+
+// Draw respawn icon in world space (for collectibles)
+// x and y are in world coordinates (camera transform should be applied before calling)
+function drawRespawnIconWorld(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, opacity: number = 1.0, blipTime: number = 0): void {
+  const radius = size / 2;
+  // x and y are already in world space, camera transform is applied via ctx.translate
+  const centerX = x;
+  const centerY = y;
+  
+  // Draw blip effect first (before icon, so it appears behind/around it)
+  // Blip should be fully visible regardless of icon opacity
+  if (blipTime > 0 && blipTime < 1.0) {
+    ctx.save();
+    ctx.globalAlpha = 1.0; // Blip is always fully visible
+    
+    // Make blip extend much further out for visibility
+    const maxRadius = radius * 4.0; // Extend 4x the icon radius for better visibility
+    const numBlips = 3;
+    const blipSpacing = 0.3; // Increased spacing for slower effect
+    
+    for (let i = 0; i < numBlips; i++) {
+      const blipProgress = blipTime - (i * blipSpacing);
+      
+      if (blipProgress > 0 && blipProgress < 1.0) {
+        // Slow down the expansion with easing
+        const easedProgress = blipProgress * blipProgress; // Ease-out quadratic for slower expansion
+        const ringRadius = easedProgress * maxRadius;
+        const ringOpacity = Math.pow(1 - blipProgress, 2) * 0.8;
+        
+        if (ringRadius > radius * 0.3 && ringOpacity > 0.05) {
+          ctx.strokeStyle = `rgba(100, 150, 255, ${ringOpacity})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, ringRadius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+    
+    const tipOpacity = Math.pow(1 - blipTime, 2) * 0.9;
+    if (tipOpacity > 0.05) {
+      ctx.fillStyle = `rgba(100, 150, 255, ${tipOpacity})`;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    ctx.restore();
+  }
+  
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  
+  // Main blue gradient (3D sphere effect)
+  const mainGradient = ctx.createRadialGradient(
+    centerX - radius * 0.3,
+    centerY - radius * 0.3,
+    radius * 0.2,
+    centerX,
+    centerY,
+    radius
+  );
+  mainGradient.addColorStop(0, '#6BA3FF'); // Light blue highlight
+  mainGradient.addColorStop(0.3, '#4A90E2'); // Medium blue
+  mainGradient.addColorStop(0.7, '#357ABD'); // Darker blue
+  mainGradient.addColorStop(1, '#2E6DA4'); // Dark blue shadow
+  
+  // Draw main circle
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fillStyle = mainGradient;
+  ctx.fill();
+  
+  // Add highlight for 3D effect
+  const highlightGradient = ctx.createRadialGradient(
+    centerX - radius * 0.4,
+    centerY - radius * 0.4,
+    0,
+    centerX - radius * 0.4,
+    centerY - radius * 0.4,
+    radius * 0.6
+  );
+  highlightGradient.addColorStop(0, 'rgba(255, 255, 255, 0.4)');
+  highlightGradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.2)');
+  highlightGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius * 0.8, 0, Math.PI * 2);
+  ctx.fillStyle = highlightGradient;
+  ctx.fill();
+  
+  // Add rim/shadow for depth
+  const rimGradient = ctx.createLinearGradient(
+    centerX - radius, centerY,
+    centerX + radius, centerY
+  );
+  rimGradient.addColorStop(0, 'rgba(0, 0, 0, 0.2)');
+  rimGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  rimGradient.addColorStop(1, 'rgba(255, 255, 255, 0.1)');
+  
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fillStyle = rimGradient;
+  ctx.fill();
+  
+  // Outer rim for definition
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  // Inner highlight rim
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius * 0.9, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  ctx.restore();
+}
+
+// Draw respawn icon in UI space (for HUD)
+function drawRespawnIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  const radius = size / 2;
+  const centerX = x + radius;
+  const centerY = y + radius;
+  
+  ctx.save();
+  
+  // Main blue gradient (3D sphere effect)
+  const mainGradient = ctx.createRadialGradient(
+    centerX - radius * 0.3,
+    centerY - radius * 0.3,
+    radius * 0.2,
+    centerX,
+    centerY,
+    radius
+  );
+  mainGradient.addColorStop(0, '#6BA3FF'); // Light blue highlight
+  mainGradient.addColorStop(0.3, '#4A90E2'); // Medium blue
+  mainGradient.addColorStop(0.7, '#357ABD'); // Darker blue
+  mainGradient.addColorStop(1, '#2E6DA4'); // Dark blue shadow
+  
+  // Draw main circle
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fillStyle = mainGradient;
+  ctx.fill();
+  
+  // Add highlight for 3D effect
+  const highlightGradient = ctx.createRadialGradient(
+    centerX - radius * 0.4,
+    centerY - radius * 0.4,
+    0,
+    centerX - radius * 0.4,
+    centerY - radius * 0.4,
+    radius * 0.6
+  );
+  highlightGradient.addColorStop(0, 'rgba(255, 255, 255, 0.4)');
+  highlightGradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.2)');
+  highlightGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius * 0.8, 0, Math.PI * 2);
+  ctx.fillStyle = highlightGradient;
+  ctx.fill();
+  
+  // Add rim/shadow for depth
+  const rimGradient = ctx.createLinearGradient(
+    centerX - radius, centerY,
+    centerX + radius, centerY
+  );
+  rimGradient.addColorStop(0, 'rgba(0, 0, 0, 0.2)');
+  rimGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  rimGradient.addColorStop(1, 'rgba(255, 255, 255, 0.1)');
+  
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fillStyle = rimGradient;
+  ctx.fill();
+  
+  // Outer rim for definition
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  // Inner highlight rim
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius * 0.9, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  ctx.restore();
 }
 
 export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
@@ -227,11 +428,75 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): 
   ctx.fillStyle = '#1a1a1a';
   ctx.fillRect(camera.x - 1000, ground.y, canvas.width + 2000, ground.height);
   
+  // Draw respawn icons (in world space, camera transform already applied)
+  for (const icon of respawnIcons) {
+    if (!icon.collected) {
+      // Camera transform is already applied via ctx.translate(cameraOffset, 0)
+      // So we draw at world coordinates and the transform handles screen positioning
+      const worldX = icon.x;
+      const worldY = icon.y;
+      const screenX = worldX - camera.x;
+      
+      // Only draw if on screen (check both x and y)
+      if (screenX >= -50 && screenX <= canvas.width + 50 && 
+          worldY >= -50 && worldY <= canvas.height + 50) {
+        // Draw with a slight floating animation
+        const floatOffset = Math.sin(Date.now() / 500 + icon.x * 0.01) * 3;
+        
+        // Pulsating effect: both size and opacity
+        const pulseSpeed = 200; // milliseconds per pulse cycle (very fast pulse)
+        const pulsePhase = (Date.now() / pulseSpeed + icon.x * 0.01) % (Math.PI * 2);
+        const pulseValue = 0.5 + 0.5 * Math.sin(pulsePhase);
+        
+        // Pulsating opacity: oscillates between 0.2 (20% opacity, 80% transparent) and 1.0 (100% opacity)
+        const minOpacity = 0.2;
+        const maxOpacity = 1.0;
+        const opacity = minOpacity + (maxOpacity - minOpacity) * pulseValue;
+        
+        // Pulsating size: oscillates between 18 and 22 pixels (base is 20, smaller)
+        const baseSize = 20;
+        const sizeVariation = 2;
+        const size = baseSize + sizeVariation * pulseValue;
+        
+        // Blip effect when reaching 100% opacity
+        // Trigger blip animation when opacity is near peak (pulseValue near 1.0)
+        // Use a slower, separate timer for the blip effect
+        let blipTime = 0;
+        if (opacity >= 0.9) {
+          // Calculate blip time based on how close to peak opacity
+          // Use a slower progression for the blip animation
+          const normalizedPulse = (opacity - minOpacity) / (maxOpacity - minOpacity); // 0 to 1.0
+          // Trigger blip in the upper range (0.9 to 1.0 opacity = 0.875 to 1.0 normalized)
+          const blipStartNormalized = 0.875; // When normalized pulse reaches this
+          if (normalizedPulse >= blipStartNormalized) {
+            // Map from blipStartNormalized to 1.0 -> blipTime 0 to 1.0
+            // Apply a slower easing function to make blip animate more slowly
+            const rawBlipTime = (normalizedPulse - blipStartNormalized) / (1.0 - blipStartNormalized);
+            // Use easing to slow down the blip (ease-in-out cubic)
+            blipTime = rawBlipTime < 0.5 
+              ? 2 * rawBlipTime * rawBlipTime * rawBlipTime
+              : 1 - Math.pow(-2 * rawBlipTime + 2, 3) / 2;
+            blipTime = Math.min(1.0, Math.max(0, blipTime));
+          }
+        }
+        
+        // Draw at world coordinates (camera transform will position it correctly)
+        drawRespawnIconWorld(ctx, worldX, worldY + floatOffset, size, opacity, blipTime);
+      }
+    }
+  }
+  
   ctx.restore();
   
   // Draw ball
-  if (gameState === 'playing') {
+  if (gameState === 'playing' || gameState === 'respawning') {
     drawBall(ctx, canvas);
+  }
+  
+  // Draw respawn fade-in overlay
+  if (gameState === 'respawning' && respawnFadeAlpha > 0) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${respawnFadeAlpha})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   
   // Draw game over overlay
@@ -282,6 +547,43 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): 
   ctx.fillText(scoreText, x, y);
   
   ctx.restore();
+  
+  // Draw respawn count in top center (screen space) - only show during playing/respawning
+  if (gameState === 'playing' || gameState === 'respawning') {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1.0;
+    ctx.imageSmoothingEnabled = true;
+    
+    const respawnText = `Respawns: ${respawnsRemaining}`;
+    ctx.font = 'bold 18px "Ubuntu Mono", "Courier New", Courier, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    
+    const centerX = canvas.width / 2;
+    const centerY = 20;
+    
+    // Measure text width to position icon before it
+    const textMetrics = ctx.measureText(respawnText);
+    const textWidth = textMetrics.width;
+    const iconSize = 16;
+    const iconX = centerX - textWidth / 2 - iconSize - 8; // 8px spacing between icon and text
+    const iconY = centerY + 1; // Slight vertical offset to align with text
+    
+    // Draw blue 3D circle icon before text
+    drawRespawnIcon(ctx, iconX, iconY, iconSize);
+    
+    // Draw text with black outline for contrast
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.strokeText(respawnText, centerX, centerY);
+    
+    // Draw white text on top
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(respawnText, centerX, centerY);
+    
+    ctx.restore();
+  }
   
   // Draw instructions in top-right corner (fade out after player moves and jumps)
   if (ball.instructionFadeAlpha > 0) {

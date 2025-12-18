@@ -35,6 +35,12 @@ export interface Star {
   brightness: number;
 }
 
+export interface RespawnIcon {
+  x: number;
+  y: number;
+  collected: boolean;
+}
+
 export interface Ball {
   x: number;
   y: number;
@@ -79,7 +85,7 @@ export interface Collision {
   minOverlap: number;
 }
 
-export type GameState = 'playing' | 'falling' | 'gameOver';
+export type GameState = 'playing' | 'falling' | 'gameOver' | 'respawning';
 
 export interface Keys {
   [key: string]: boolean;

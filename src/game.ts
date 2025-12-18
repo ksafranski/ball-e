@@ -4,7 +4,12 @@ import {
   setGameState,
   setGameOverTriggered,
   gameState,
-  keys
+  keys,
+  resetRespawns,
+  setCheckpoint,
+  respawnIcons,
+  ground,
+  setLastRespawnIconX
 } from './state';
 import { blockSize } from './constants';
 import { 
@@ -21,6 +26,9 @@ export function restartGame(): void {
   setGameState('playing');
   setGameOverTriggered(false);
   
+  // Reset respawns and checkpoint
+  resetRespawns();
+  
   // Reset camera
   camera.x = 0;
   camera.targetX = 0;
@@ -36,6 +44,13 @@ export function restartGame(): void {
   // Position ball at top of viewport
   ball.x = blockSize * 1.5;
   ball.y = -ball.radius;
+  
+  // Set initial checkpoint at starting position
+  setCheckpoint(ball.x, ball.y);
+  
+  // Initialize last respawn icon position to starting position
+  // This ensures the first icon can spawn after the required distance
+  setLastRespawnIconX(ball.x);
   
   // Reset ball state
   ball.vx = 0;
