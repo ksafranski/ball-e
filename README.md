@@ -1,6 +1,10 @@
 # Ball-E
 
+Platformer game for shiz and gigz.
+
+This project uses [Bun](https://bun.sh) so install it first.
+
 ```shell
-# Make sure you have bun installed
+bun install
 bun run dev
 ```
