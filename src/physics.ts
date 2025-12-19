@@ -22,7 +22,8 @@ import {
   respawnIcons,
   addRespawn,
   enemies,
-  explosions
+  explosions,
+  starfieldStars
 } from './state';
 import { blockSize } from './constants';
 import { 
@@ -117,6 +118,17 @@ function findNearestSafePlatform(targetX: number, searchRadius: number = 300): {
 }
 
 export function update(canvas: HTMLCanvasElement, deltaTime: number): void {
+  // Update star twinkling animation
+  for (const star of starfieldStars) {
+    if (star.twinklePhase !== undefined && star.twinkleSpeed !== undefined) {
+      star.twinklePhase += star.twinkleSpeed * deltaTime * 0.015; // Slightly slower animation
+      // Wrap phase around (0 to 1, cycles)
+      if (star.twinklePhase >= 1.0) {
+        star.twinklePhase = 0;
+      }
+    }
+  }
+  
   // Update explosions first - they should continue animating regardless of game state
   for (let i = explosions.length - 1; i >= 0; i--) {
     const explosion = explosions[i];

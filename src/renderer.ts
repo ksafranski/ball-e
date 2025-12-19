@@ -260,9 +260,29 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, d
     
     if (screenX >= -10 && screenX <= canvas.width + 10 && 
         starY >= -10 && starY <= canvas.height + 10) {
-      ctx.globalAlpha = star.brightness;
+      // Apply twinkle effect if this star twinkles
+      let currentSize = star.size;
+      let currentAlpha = star.brightness;
+      
+      if (star.twinklePhase !== undefined) {
+        // Use sine wave to create smooth grow-and-shrink effect
+        // Phase goes from 0 to 1, so multiply by 2π for full cycle
+        const twinkleValue = Math.sin(star.twinklePhase * Math.PI * 2);
+        
+        // Size varies from 1.0x (normal) to 1.75x (much larger for visibility)
+        // Use absolute value to make it pulse outward (always grows, never shrinks below base)
+        const sizeMultiplier = 1.0 + Math.abs(twinkleValue) * 0.75; // Grow up to 75% larger
+        currentSize = star.size * sizeMultiplier;
+        
+        // Opacity fades from 0 to 1 (full brightness) based on sine wave
+        // Map sine wave (-1 to 1) to opacity (0 to 1)
+        const opacityMultiplier = (twinkleValue + 1) / 2; // Maps -1..1 to 0..1
+        currentAlpha = star.brightness * opacityMultiplier;
+      }
+      
+      ctx.globalAlpha = currentAlpha;
       ctx.beginPath();
-      ctx.arc(starX, starY, star.size, 0, Math.PI * 2);
+      ctx.arc(starX, starY, currentSize, 0, Math.PI * 2);
       ctx.fill();
     }
   }

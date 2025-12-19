@@ -335,11 +335,14 @@ export function initializeStarfield(canvasHeight: number): void {
   const totalStars = Math.floor(worldWidth * worldHeight * starfieldDensity);
   
   for (let i = 0; i < totalStars; i++) {
+    const shouldTwinkle = Math.random() < 0.5; // 50% of stars twinkle
     starfieldStars.push({
       x: Math.random() * worldWidth,
       y: Math.random() * worldHeight,
       size: Math.random() * 1.5 + 0.5,
       brightness: Math.random() * 0.5 + 0.5,
+      twinklePhase: shouldTwinkle ? Math.random() : undefined, // Random starting phase if twinkling
+      twinkleSpeed: shouldTwinkle ? 0.3 + Math.random() * 0.4 : undefined, // Speed between 0.3 and 0.7
     });
   }
 }
@@ -362,11 +365,14 @@ export function generateStarfieldAhead(canvasHeight: number): void {
     const starsInChunk = Math.floor(chunkWidth * worldHeight * starfieldDensity);
     
     for (let i = 0; i < starsInChunk; i++) {
+      const shouldTwinkle = Math.random() < 0.5; // 50% of stars twinkle
       starfieldStars.push({
         x: maxX + Math.random() * chunkWidth,
         y: Math.random() * worldHeight,
         size: Math.random() * 1.5 + 0.5,
         brightness: Math.random() * 0.5 + 0.5,
+        twinklePhase: shouldTwinkle ? Math.random() : undefined, // Random starting phase if twinkling
+        twinkleSpeed: shouldTwinkle ? 0.3 + Math.random() * 0.4 : undefined, // Speed between 0.3 and 0.7
       });
     }
     

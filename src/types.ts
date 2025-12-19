@@ -33,6 +33,8 @@ export interface Star {
   y: number;
   size: number;
   brightness: number;
+  twinklePhase?: number; // Animation phase (0 to 1, cycles)
+  twinkleSpeed?: number; // Speed of twinkling animation
 }
 
 export interface RespawnIcon {
