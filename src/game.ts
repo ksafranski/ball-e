@@ -70,7 +70,16 @@ export function restartGame(): void {
   ball.instructionFadeAlpha = 1.0;
 }
 
+let lastFrameTime = performance.now();
+
 export function gameLoop(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+  const currentTime = performance.now();
+  const deltaTime = (currentTime - lastFrameTime) / (1000 / 60); // Normalize to 60fps (16.67ms per frame)
+  lastFrameTime = currentTime;
+  
+  // Clamp delta time to prevent huge jumps (e.g., when tab is inactive)
+  const clampedDelta = Math.min(deltaTime, 2.0); // Cap at 2x speed (30fps minimum)
+  
   // Check for restart in game over state
   if (gameState === 'gameOver') {
     const jumpPressed = !!(keys[' '] || keys['ArrowUp'] || keys['w'] || keys['W']);
@@ -80,7 +89,7 @@ export function gameLoop(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElemen
     ball.jumpKeyPressed = jumpPressed;
   }
   
-  update(canvas);
-  draw(ctx, canvas);
+  update(canvas, clampedDelta);
+  draw(ctx, canvas, clampedDelta);
   requestAnimationFrame(() => gameLoop(ctx, canvas));
 }

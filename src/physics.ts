@@ -116,14 +116,14 @@ function findNearestSafePlatform(targetX: number, searchRadius: number = 300): {
   return nearestBlock ? { x: nearestBlock.x, y: nearestBlock.y } : null;
 }
 
-export function update(canvas: HTMLCanvasElement): void {
+export function update(canvas: HTMLCanvasElement, deltaTime: number): void {
   // Update explosions first - they should continue animating regardless of game state
   for (let i = explosions.length - 1; i >= 0; i--) {
     const explosion = explosions[i];
     if (!explosion) continue;
     
     // Update explosion life
-    explosion.life -= 0.02;
+    explosion.life -= 0.02 * deltaTime;
     
     // Update explosion radius (expanding circle)
     // Ensure radius never goes negative
@@ -133,18 +133,18 @@ export function update(canvas: HTMLCanvasElement): void {
     // Update particles with more realistic physics
     for (let particle of explosion.particles) {
       // Apply gravity to particles for more realistic fall
-      particle.vy += 0.15; // Gravity effect
+      particle.vy += 0.15 * deltaTime; // Gravity effect
       
       // Update position
-      particle.x += particle.vx;
-      particle.y += particle.vy;
+      particle.x += particle.vx * deltaTime;
+      particle.y += particle.vy * deltaTime;
       
       // Air resistance - particles slow down over time
-      particle.vx *= 0.96;
-      particle.vy *= 0.96;
+      particle.vx *= Math.pow(0.96, deltaTime);
+      particle.vy *= Math.pow(0.96, deltaTime);
       
       // Fade out over time
-      particle.life -= 0.015 + Math.random() * 0.01; // Slight variation in fade speed
+      particle.life -= (0.015 + Math.random() * 0.01) * deltaTime; // Slight variation in fade speed
     }
     
     // Remove explosion when it's done
@@ -168,7 +168,7 @@ export function update(canvas: HTMLCanvasElement): void {
     // Fade in over time
     const fadeSpeed = 0.05;
     if (respawnFadeAlpha > 0) {
-      setRespawnFadeAlpha(Math.max(0, respawnFadeAlpha - fadeSpeed));
+      setRespawnFadeAlpha(Math.max(0, respawnFadeAlpha - fadeSpeed * deltaTime));
     } else {
       // Fade complete, return to playing
       setGameState('playing');
@@ -181,8 +181,8 @@ export function update(canvas: HTMLCanvasElement): void {
   
   // Handle falling state
   if (gameState === 'falling') {
-    ball.vy += ball.gravity;
-    ball.y += ball.vy;
+    ball.vy += ball.gravity * deltaTime;
+    ball.y += ball.vy * deltaTime;
     
     if (ball.y - ball.radius > canvas.height) {
       // Check if we have respawns available
@@ -294,7 +294,7 @@ export function update(canvas: HTMLCanvasElement): void {
   }
   
   if (!isMoving && ball.signalBlipTime < 1.0) {
-    ball.signalBlipTime += 0.04;
+    ball.signalBlipTime += 0.04 * deltaTime;
     if (ball.signalBlipTime > 1.0) {
       ball.signalBlipTime = 1.0;
     }
@@ -308,22 +308,22 @@ export function update(canvas: HTMLCanvasElement): void {
   ball.wasOnGround = ball.onGround;
   
   // Apply gravity
-  ball.vy += ball.gravity;
+  ball.vy += ball.gravity * deltaTime;
   
   // Handle input
   if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
     const targetSpeed = -ball.speed;
     const speedDiff = targetSpeed - ball.vx;
-    ball.vx += speedDiff * ball.acceleration;
+    ball.vx += speedDiff * ball.acceleration * deltaTime;
     ball.hasMoved = true;
   } else if (keys['ArrowRight'] || keys['d'] || keys['D']) {
     const targetSpeed = ball.speed;
     const speedDiff = targetSpeed - ball.vx;
-    ball.vx += speedDiff * ball.acceleration;
+    ball.vx += speedDiff * ball.acceleration * deltaTime;
     ball.hasMoved = true;
   } else {
     if (ball.onGround) {
-      ball.vx *= ball.friction;
+      ball.vx *= Math.pow(ball.friction, deltaTime);
       if (Math.abs(ball.vx) < 0.1) {
         ball.vx = 0;
       }
@@ -336,12 +336,12 @@ export function update(canvas: HTMLCanvasElement): void {
   }
   
   // Update position
-  ball.x += ball.vx;
-  ball.y += ball.vy;
+  ball.x += ball.vx * deltaTime;
+  ball.y += ball.vy * deltaTime;
   
   // Update camera
   camera.targetX = ball.x - canvas.width * 0.3;
-  camera.x += (camera.targetX - camera.x) * camera.smoothing;
+  camera.x += (camera.targetX - camera.x) * camera.smoothing * deltaTime;
   
   // Generate new blocks
   generateBlocksAhead();
@@ -404,7 +404,7 @@ export function update(canvas: HTMLCanvasElement): void {
     
     // Enemy flies horizontally left (toward player's original position) at a speed that makes them appear to fly across screen
     // Since camera moves right with player, enemy needs negative vx to appear to move left on screen
-    const flySpeed = 5 + Math.random() * 3; // Speed relative to world (5-8 px/frame)
+    const flySpeed = 4 + Math.random() * 2.5; // Speed relative to world (4-6.5 px/frame)
     
     const newEnemy = {
       x: spawnX,
@@ -415,7 +415,7 @@ export function update(canvas: HTMLCanvasElement): void {
       state: 'flying' as const,
       blinkTimer: 0,
       flySpeed: flySpeed, // Store original fly speed
-      chargeSpeed: 8, // Attack speed (reduced from 12)
+      chargeSpeed: 6.5, // Attack speed
       targetX: 0, // Will be set when attack starts
       targetY: 0, // Will be set when attack starts
       antennaRotation: Math.random() * Math.PI * 2, // Random starting rotation
@@ -435,7 +435,7 @@ export function update(canvas: HTMLCanvasElement): void {
     if (enemy === undefined) continue;
     
     // Update antenna rotation (slow spin)
-    enemy.antennaRotation += 0.02; // Slow rotation speed
+    enemy.antennaRotation += 0.02 * deltaTime; // Slow rotation speed
     if (enemy.antennaRotation > Math.PI * 2) {
       enemy.antennaRotation -= Math.PI * 2;
     }
@@ -447,7 +447,7 @@ export function update(canvas: HTMLCanvasElement): void {
     
     // Update float offset for bobbing effect (only when flying or alerting)
     if (enemy.state === 'flying' || enemy.state === 'alert') {
-      enemy.floatOffset += enemy.floatSpeed;
+      enemy.floatOffset += enemy.floatSpeed * deltaTime;
       if (enemy.floatOffset > Math.PI * 2) {
         enemy.floatOffset -= Math.PI * 2;
       }
@@ -469,7 +469,7 @@ export function update(canvas: HTMLCanvasElement): void {
       enemy.vy = Math.sin(enemy.floatOffset) * 1.5; // Vertical oscillation
       
       // Update blink timer
-      enemy.blinkTimer += 0.3; // Faster blinking
+      enemy.blinkTimer += 0.3 * deltaTime; // Faster blinking
       
       // Transition to attacking quickly after detection
       if (distance < attackDistance) {
@@ -495,8 +495,8 @@ export function update(canvas: HTMLCanvasElement): void {
     // Update position
     const oldX = enemy.x;
     const oldY = enemy.y;
-    enemy.x += enemy.vx;
-    enemy.y += enemy.vy;
+    enemy.x += enemy.vx * deltaTime;
+    enemy.y += enemy.vy * deltaTime;
     
     // Check collision with blocks
     const enemyLeft = enemy.x - enemy.radius;
@@ -736,7 +736,7 @@ export function update(canvas: HTMLCanvasElement): void {
   
   // Fade out instructions when player has moved and jumped
   if (ball.hasMoved && ball.hasJumped && ball.instructionFadeAlpha > 0) {
-    ball.instructionFadeAlpha = Math.max(0, ball.instructionFadeAlpha - 0.02);
+    ball.instructionFadeAlpha = Math.max(0, ball.instructionFadeAlpha - 0.02 * deltaTime);
   }
   
   // Reset wall contact states

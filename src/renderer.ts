@@ -240,7 +240,7 @@ function drawRespawnIcon(ctx: CanvasRenderingContext2D, x: number, y: number, si
   ctx.restore();
 }
 
-export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, deltaTime: number): void {
   // Clear canvas
   ctx.fillStyle = '#1a1a1a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -526,7 +526,7 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): 
   
   // Draw ball
   if (gameState === 'playing' || gameState === 'respawning') {
-    drawBall(ctx, canvas);
+    drawBall(ctx, canvas, deltaTime);
   }
   
   // Draw respawn fade-in overlay
@@ -976,7 +976,7 @@ function drawExplosion(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
   ctx.restore();
 }
 
-function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, deltaTime: number): void {
   ctx.save();
   ctx.translate(ball.x - camera.x, ball.y);
   
@@ -985,7 +985,7 @@ function drawBall(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): voi
   
   const targetEyeAngle = isMoving ? Math.atan2(ball.vy, ball.vx) : 0;
   const smoothingFactor = 0.15;
-  ball.eyeAngle += (targetEyeAngle - ball.eyeAngle) * smoothingFactor;
+  ball.eyeAngle += (targetEyeAngle - ball.eyeAngle) * smoothingFactor * deltaTime;
   
   ctx.save();
   
